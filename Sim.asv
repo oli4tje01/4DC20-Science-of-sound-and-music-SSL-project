@@ -4,8 +4,9 @@ c = 343; % Air speed [m/s]
 fs = 100e3; % Sampling freqency [Hz] for now arbitray. since we sample up to 20kHz? because of samepling we should have it at least be 2x as much.
 
 
-
-
+% microphones
+a=1;
+mics = get_mics(a);
 
 
 %True sources for intitial testing x,y,z,freq[Hz] 
@@ -30,25 +31,21 @@ function mics = get_mics(a)
     mics = [
         0,      0,      z_val;       %M1
     -0.5*r_xy,  -0.5*a,  0;      %M2    
-    r_xy,       0,       0;
-    -0.5*r_xy,  0.5*a,   0;
-    0,          0,      -z_val
+    r_xy,       0,       0;         %M3
+    -0.5*r_xy,  0.5*a,   0;         %M4
+    0,          0,      -z_val;     %M5
     ];
 end
 
 
+function mics = get_mics2(a)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+    mics = [
+        0,      0,      0;       %M1
+        a,      a,      a;       %M2
+        a,      -a,    -a;      %M3   
+       -a,      a,     -a;         %M4
+        -a,     -a,     a;         %M5
+    ];
+end

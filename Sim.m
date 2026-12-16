@@ -6,7 +6,7 @@ fs = 100e3; % Sampling freqency [Hz] for now arbitray. since we sample up to 20k
 
 % microphones
 a=1;
-mics = get_mics(a);
+mics = get_mics2(a);
 
 
 %True sources for intitial testing x,y,z,freq[Hz] 
@@ -17,9 +17,6 @@ sources = [
     1.80,  1.20,  1.15,   400;   
     1.00,  0.60,  0.40,  1500;
 ];
-
-
-
 
 %% Helper functions
 
@@ -38,21 +35,14 @@ function mics = get_mics(a)
 end
 
 
+function mics = get_mics2(a)
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    mics = [
+        0,      0,      0;       %M1
+        a,      a,      a;       %M2
+        a,      -a,    -a;      %M3   
+       -a,      a,     -a;         %M4
+        -a,     -a,     a;         %M5
+    ];
+end
