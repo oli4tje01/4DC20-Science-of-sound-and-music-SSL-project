@@ -2,10 +2,11 @@ clear; clc; close all;
 
 c = 343; % Air speed [m/s]
 fs = 100e3; % Sampling freqency [Hz] for now arbitray. since we sample up to 20kHz? because of samepling we should have it at least be 2x as much.
-
+burst_len = 0.01; 
 
 % microphones
-a=1;
+a=1; % Set length from origin to other mics
+d = sqrt(3)*a; % distandce from M1(origin) to all other mics
 mics = get_mics2(a);
 
 
@@ -14,35 +15,90 @@ mics = get_mics2(a);
 sources = [
     0.30,  0.35, -0.20,   400;   
     0.80, -0.50,  0.40,   400;   
-    1.80,  1.20,  1.15,   400;   
+    1.80,  1.20,  1.15,   400;
     1.00,  0.60,  0.40,  1500;
 ];
 
-%% Helper functions
+%Simulate
 
-%get mics araay at a cetain a[m] value
-function mics = get_mics(a)
-    z_val = sqrt(2/3) *a;
-    r_xy = (1/sqrt(3)) *a;
+n       = size(sources, 1);
+est_pos = zeros(n, 3);   
+err_m   = zeros(n, 1);
 
-    mics = [
-        0,      0,      z_val;       %M1
-    -0.5*r_xy,  -0.5*a,  0;      %M2    
-    r_xy,       0,       0;         %M3
-    -0.5*r_xy,  0.5*a,   0;         %M4
-    0,          0,      -z_val;     %M5
-    ];
+for i = 1:n
+    p_true = sources(i, 1:3);
+    freq   = sources(i, 4);
+
+    sigs   = sim_sigs(p_true, freq, mics, c, fs, burst_len);
+    dt     = est_TDOA(sigs, mics, c, fs, d);
+    p_est  = localise_sound_source(dt, mics, c);
+
+    est_pos(i, :) = p_est;
+    err_m(i)      = norm(p_est - p_true);
 end
 
 
+%% Plot
+results = table( ...
+    sources(:,1), sources(:,2), sources(:,3), sources(:,4), ...
+    est_pos(:,1), est_pos(:,2), est_pos(:,3), err_m * 1000, ...
+    'VariableNames', {'x', 'y', 'z', 'freq', 'x_est', 'y_est', 'z_est', 'err_mm'}...
+    );
+
+disp(head(results, 10)); % Prints first 10 rows of the data 
+
+
+%% Helper functions
+
+% Tetrahedron
 function mics = get_mics2(a)
-
-
     mics = [
         0,      0,      0;       %M1
         a,      a,      a;       %M2
-        a,      -a,    -a;      %M3   
-       -a,      a,     -a;         %M4
-        -a,     -a,     a;         %M5
+        a,      -a,    -a;       %M3   
+       -a,      a,     -a;       %M4
+        -a,     -a,     a;       %M5
     ];
+end
+
+% signal genration
+function sigs = sim_sigs(p_true, freq, mics, c, fs, burst_len)
+    delays = sqrt(sum((p_true - mics).^2, 2)) / c; % D=||mi - p||
+    %time
+    t = (0 : 1/fs : 0.1)';% Increase if we put mics very far away
+
+    n = size(mics, 1);
+    sigs = zeros(length(t), n);
+
+    %Create a "local time scale" for every mic then simulate a signal we
+    %can later compare to other mics
+    for m = 1:n
+        t_local = t - delays(m); 
+        sigs(:, m) = sin(2*pi*freq * t_local) .* (t_local >= 0 & t_local < burst_len);
+    end
+end
+
+
+%Get TDOA (bit overkill but i made it for other amount of mics as well)
+function dt = est_TDOA(sigs, mics, c, fs, d)
+    % gets TDOA's (dt_21, dt_31 ...) 
+    max_lag = ceil((d / c) *fs); %The max time a sound could take from M1 to one of the other mics (We need this later for xcorr)
+    
+    n = size(mics, 1);
+    dt = zeros(n -1, 1); % make it a column so it lines up later to become part of matrix A
+    for m = 2:n
+        [R, lags] = xcorr(sigs(:,m), sigs(:,1), max_lag);
+        [~, idx] = max(R);
+        dt(m-1) = lags(idx)/fs;
+    end
+end
+
+
+%Solve Ax =b
+function p_est = localise_sound_source(dt, mics, c)
+    %solves Ax=b (or Qu=b) for 5 mics
+    A = [mics(2:end, :) - mics(1, :), c* dt];
+    b = 0.5 * (sum(mics(2:end, :).^2, 2) - sum(mics(1, :).^2) - (c * dt).^2);
+    b = A \ b;
+    p_est = b(1:3)';
 end
