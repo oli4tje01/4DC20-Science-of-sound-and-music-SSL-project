@@ -12,22 +12,28 @@ mics = get_mics2(a);
 
 %True sources for intitial testing x,y,z,freq[Hz] 
 % (We could add some 3d matrix loop later to test thousends of positions)
-sources = [
-    0.30,  0.35, -0.20,   400;   
-    0.80, -0.50,  0.40,   400;   
-    1.80,  1.20,  1.15,   400;
-    1.00,  0.60,  0.40,  1500;
-];
+% Trying to get a dense grid with coordinates ranging from [-2.5,2.5]
 
-%Simulate
+grid_range = -2.5:0.2:2.5;
+Freq_range = [10, 50, 100, 200, 500, 750, 1000, 1500, 3000, 5000, 7500, 10000, 12500, 15000, 17500, 20000]; 
+[x_grid, y_grid, z_grid, F_grid] = ndgrid(grid_range, grid_range, grid_range, Freq_range);
 
-n       = size(sources, 1);
-est_pos = zeros(n, 3);   
+testPositions = [x_grid(:), y_grid(:), z_grid(:), F_grid(:)];
+
+% Skip points sitting on/too close to any mic
+for m = 1:size(mics, 1)
+    dist = sqrt(sum((testPositions(:,1:3) - mics(m,:)).^2, 2));
+    testPositions(dist < 0.2, :) = [];
+end
+
+% Simulate
+n       = size(testPositions, 1);
+est_pos = zeros(n, 3);
 err_m   = zeros(n, 1);
 
 for i = 1:n
-    p_true = sources(i, 1:3);
-    freq   = sources(i, 4);
+    p_true = testPositions(i, 1:3);
+    freq   = testPositions(i, 4);
 
     sigs   = sim_sigs(p_true, freq, mics, c, fs, burst_len);
     dt     = est_TDOA(sigs, mics, c, fs, d);
@@ -40,12 +46,56 @@ end
 
 %% Plot
 results = table( ...
-    sources(:,1), sources(:,2), sources(:,3), sources(:,4), ...
+    testPositions(:,1), testPositions(:,2), testPositions(:,3), testPositions(:,4), ...
     est_pos(:,1), est_pos(:,2), est_pos(:,3), err_m * 1000, ...
-    'VariableNames', {'x', 'y', 'z', 'freq', 'x_est', 'y_est', 'z_est', 'err_mm'}...
+    'VariableNames', {'x', 'y', 'z', 'freq', 'x_est', 'y_est', 'z_est', 'err_mm'} ...
     );
 
-disp(head(results, 10)); % Prints first 10 rows of the data 
+% disp(head(results, 10)); % Prints first 10 rows of the data
+
+summary = groupsummary(results, 'freq', 'min', 'err_mm');
+
+figure;
+semilogx(summary.freq, summary.min_err_mm, '-o', 'LineWidth', 1.5);
+grid on;
+xlabel('Frequency [Hz]');
+ylabel('Minimum error [mm]');
+title('Minimum localization error per frequency');
+
+% sources = [
+%     0.30,  0.35, -0.20,   400;   
+%     0.80, -0.50,  0.40,   400;   
+%     1.80,  1.20,  1.15,   400;
+%     1.00,  0.60,  0.40,  1500;
+% ];
+
+%Simulate
+% 
+% n       = size(sources, 1);
+% est_pos = zeros(n, 3);   
+% err_m   = zeros(n, 1);
+% 
+% for i = 1:n
+%     p_true = sources(i, 1:3);
+%     freq   = sources(i, 4);
+% 
+%     sigs   = sim_sigs(p_true, freq, mics, c, fs, burst_len);
+%     dt     = est_TDOA(sigs, mics, c, fs, d);
+%     p_est  = localise_sound_source(dt, mics, c);
+% 
+%     est_pos(i, :) = p_est;
+%     err_m(i)      = norm(p_est - p_true);
+% end
+% 
+% 
+% %% Plot
+% results = table( ...
+%     sources(:,1), sources(:,2), sources(:,3), sources(:,4), ...
+%     est_pos(:,1), est_pos(:,2), est_pos(:,3), err_m * 1000, ...
+%     'VariableNames', {'x', 'y', 'z', 'freq', 'x_est', 'y_est', 'z_est', 'err_mm'}...
+%     );
+% 
+% disp(head(results, 10)); % Prints first 10 rows of the data 
 
 
 %% Helper functions
