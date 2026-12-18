@@ -14,8 +14,14 @@ mics = get_mics2(a);
 % (We could add some 3d matrix loop later to test thousends of positions)
 % Trying to get a dense grid with coordinates ranging from [-2.5,2.5]
 
-grid_range = -2.5:0.2:2.5;
-Freq_range = [10, 50, 100, 200, 500, 750, 1000, 1500, 3000, 5000, 7500, 10000, 12500, 15000, 17500, 20000]; 
+%grid_range = -2.5:0.2:2.5; %Uncomment for more extensive(but slower)
+%testing
+%Freq_range = [10, 50, 100, 200, 500, 750, 1000, 1500, 3000, 5000, 7500, 10000, 12500, 15000, 17500, 20000]; 
+[x_grid, y_grid, z_grid, F_grid] = ndgrid(grid_range, grid_range, grid_range, Freq_range);
+
+
+grid_range = -2.5:0.5:2.5;
+Freq_range = [100, 500, 1000, 3000, 5000, 7500, 10000, 15000, 20000]; 
 [x_grid, y_grid, z_grid, F_grid] = ndgrid(grid_range, grid_range, grid_range, Freq_range);
 
 testPositions = [x_grid(:), y_grid(:), z_grid(:), F_grid(:)];
@@ -62,6 +68,7 @@ xlabel('Frequency [Hz]');
 ylabel('Minimum error [mm]');
 title('Minimum localization error per frequency');
 
+%% (legacy) small scale test simulation
 % sources = [
 %     0.30,  0.35, -0.20,   400;   
 %     0.80, -0.50,  0.40,   400;   
