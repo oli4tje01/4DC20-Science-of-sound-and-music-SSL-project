@@ -18,7 +18,7 @@ burst_len = 0.01;
 %testing
 %Freq_range = [10, 50, 100, 200, 500, 750, 1000, 1500, 3000, 5000, 7500, 10000, 12500, 15000, 17500, 20000];
 a_range = [0.1, 0.5, 1]; %Check 3 diffrent values for a
-grid_range = -2.5:0.5:2.5;
+grid_range = -5:0.5:5;
 Freq_range = [100, 500, 1000, 3000, 5000, 7500, 10000, 15000, 20000]; 
 [x_grid, y_grid, z_grid, F_grid] = ndgrid(grid_range, grid_range, grid_range, Freq_range);
 
@@ -61,7 +61,7 @@ for i = 1:length(a_range) %loop though
         est_pos(j, :) = p_est;
         err_m(j)      = norm(p_est - p_true);
     end
-    %save data for every i
+    %save data for every a
     T = table();
     T.a      = (a*ones(n,1)); % make sure it has the same height n as the rest of the table
     T.x      = testPositions(:, 1);
@@ -78,19 +78,59 @@ for i = 1:length(a_range) %loop though
 end
 
 
-%% Plot
+%% Plot(run this first! to check if it worked correctly)
+clc;
 results = vertcat(data{:});
 
-% disp(head(results, 10)); % Prints first 10 rows of the data
+disp(head(results, 10)); % Prints first 10 rows of the data
+%% Plot 1 Mean error vs Freq
+figure; hold on; grid on;
 
-summary = groupsummary(results, 'freq', 'min', 'err_mm');
+for i = 1:length(a_range)
+    T = data{i};
+    T = T(isfinite(T.err_mm), :);   % Skip any NaN points This has to do with small RCOND values we might have made in localise_sound_source
+    G = groupsummary(T, 'freq', 'mean', 'err_mm');
+
+    plot(G.freq, G.mean_err_mm, '-o', 'LineWidth', 2, 'DisplayName', sprintf('a = %.1f m', a_range(i)));
+end
+
+% set(gca, 'XScale', 'log'); % to set it to log is more spread out
+xlabel('Frequency [Hz]');
+ylabel('Mean error [mm]');
+title('Mean error vs. frequency');
+legend('Location', 'best');
+
+%% Plot 2: Mean error vs. dist
+results.source_dist = sqrt(results.x.^2 + results.y.^2 + results.z.^2);
 
 figure;
-semilogx(summary.freq, summary.min_err_mm, '-o', 'LineWidth', 1.5);
-grid on;
-xlabel('Frequency [Hz]');
-ylabel('Minimum error [mm]');
-title('Minimum localization error per frequency');
+tl = tiledlayout('flow');
+
+for f = 1:length(Freq_range)
+    nexttile;
+    hold on; grid on;
+
+    for i = 1:length(a_range)
+        filtered_results = results(results.a == a_range(i) & results.freq == Freq_range(f) & isfinite(results.err_mm), :);
+        filtered_results.r_bin = round(filtered_results.source_dist * 2) / 2;
+
+        G = groupsummary(filtered_results, 'r_bin', 'mean', 'err_mm');
+
+        plot(G.r_bin, G.mean_err_mm, '-o', 'LineWidth', 1.2, ...
+            'DisplayName', sprintf('a = %.1f m', a_range(i)));
+    end
+
+    title(sprintf('%d Hz', Freq_range(f)));
+end
+
+xlabel(tl, 'Distance from origin [m]');
+ylabel(tl, 'Mean error [mm]');
+title(tl, 'Mean error vs. distance');
+
+lg = legend;
+lg.Layout.Tile = 'east';
+
+
 
 %% (legacy) small scale test simulation
 % sources = [
@@ -179,6 +219,11 @@ function p_est = localise_sound_source(dt, mics, c)
     %solves Ax=b (or Qu=b) for 5 mics
     A = [mics(2:end, :) - mics(1, :), c* dt];
     b = 0.5 * (sum(mics(2:end, :).^2, 2) - sum(mics(1, :).^2) - (c * dt).^2);
+    if rcond(A) < 1e-12 % For small a values and far away sources it gave a warning this fixes it (Warning: Matrix is close to singular or badly scaled. Results may be inaccurate. RCOND =  2.555762e-17.)
+        p_est = [NaN, NaN, NaN];
+        return;
+    end
+
     b = A \ b;
     p_est = b(1:3)';
 end
